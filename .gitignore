@@ -1,0 +1,61 @@
+# =========================
+# Python
+# =========================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+.env
+.env.*
+
+# =========================
+# Runtime / Temporary Data
+# =========================
+tmp/
+uploads/
+training_logs/
+
+# =========================
+# Machine Learning Artifacts
+# =========================
+models/
+training/
+checkpoints/
+train_state*.json
+*.h5
+*.pt
+*.onnx
+*.ckpt
+
+# =========================
+# Databases
+# =========================
+*.sqlite
+*.db
+
+# =========================
+# Frontend (Node)
+# =========================
+node_modules/
+dist/
+build/
+
+# =========================
+# Logs
+# =========================
+*.log
+
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# =========================
+# Local-only utilities
+# =========================
+check_gpu.py
