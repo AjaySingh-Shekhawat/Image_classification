@@ -32,6 +32,9 @@ from tensorflow.keras.callbacks import ModelCheckpoint
 from app.ml.train_state import save_state, load_state, clear_state
 from app.ml.train_progress import should_pause
 
+from app.ml.yolo_trainer import train_yolo_model
+from app.ml.model_validator import validate_yolo_dataset
+
 BASE_TRAIN_DIR = "training"
 # ---------------- GPU SETUP ----------------
 gpus = tf.config.list_physical_devices("GPU")
@@ -101,7 +104,8 @@ class SaveStateCallback(tf.keras.callbacks.Callback):
         zip1_path,
         zip2_path,
         model_name,
-        job_ckpt_dir
+        job_ckpt_dir,
+        model_type
     ):
         self.job_id = job_id
         self.batch_size = batch_size
@@ -125,7 +129,8 @@ class SaveStateCallback(tf.keras.callbacks.Callback):
             "total_epochs": self.total_epochs,
             "zip1_path": self.zip1_path,
             "zip2_path": self.zip2_path,
-            "model_name": self.model_name
+            "model_name": self.model_name,
+            "model_type":self.model_type
         })
 
 #----------------------------------------------------- add steps 
@@ -159,7 +164,7 @@ class StopTrainingCallback(tf.keras.callbacks.Callback):
                     p["eta_ready"] = False
 
 #-----------------------------------
-def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, model_name):
+def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, model_name,model_type='auto'):
     safe_bs = get_safe_batch_size(batch_size)
     batch_size = min(batch_size, safe_bs)
     
@@ -211,10 +216,27 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
         )
 
         # MODEL SELECTION BASED ON DATASET SIZE
-        if num_images < 5000:
-            USE_MOBILENET = False   # Custom CNN
+        USE_YOLO = (model_type == "yolo")
+        if USE_YOLO:
+            print("Yolo model selected by user.")
+            
+            validate_yolo_dataset(train_dir)
+            return train_yolo_model(
+                job_id=job_id,
+                train_dir=train_dir,
+                epochs=epochs,
+                batch_size=batch_size,
+                model_name=model_name
+            )
+        if model_type == "custom_cnn":
+            USE_MOBILENET = False
+            print("Custom CNN selected by user.")
+        elif model_type == "mobilenet":
+            USE_MOBILENET = True
+            print("MobileNetV2 selected by user.")   
         else:
-            USE_MOBILENET = True    # MobileNetV2
+            USE_MOBILENET = num_images >= 5000
+        
 
         USE_MIXED_PRECISION = (
             tf.config.list_physical_devices("GPU")
@@ -303,7 +325,7 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
                 and ckpt
                 and os.path.exists(ckpt)
             ):
-                print(f"🔁 Resuming training from checkpoint: {ckpt}")
+                print(f"Resuming training from checkpoint: {ckpt}")
                 model = tf.keras.models.load_model(ckpt)
 
         # =========================================================
@@ -423,7 +445,7 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
             TimeEstimatorCallback(job_id),
             PauseTrainingCallback(job_id),
             StopTrainingCallback(job_id),
-            SaveStateCallback(job_id, batch_size, epochs, zip1_path, zip2_path, model_name,job_ckpt_dir), 
+            SaveStateCallback(job_id, batch_size, epochs, zip1_path, zip2_path, model_name,job_ckpt_dir,model_type), 
             EpochTracker(job_id),
             checkpoint_cb,
             tf.keras.callbacks.ReduceLROnPlateau(
@@ -502,7 +524,7 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
         model.save(save_path) # save final model
         clear_state(job_id)                  # clear resume state AFTER success
 
-        save_training_log(final_name, history)
+        save_training_log(final_name, history,model_type=model_type)
         
         gpus = tf.config.list_physical_devices("GPU")
         if gpus:
@@ -514,7 +536,11 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
 
 
         metadata = {
-            "architecture": ("mobilenetv2_pretrained" if USE_MOBILENET else "custom_cnn_from_scratch"),
+            "architecture": (
+                "yolo" if model_type =="yolo"
+                else "mobilenetv2_pretrained" if USE_MOBILENET
+                else "custom_cnn_from_scratch"
+                ),
             "img_size": [224, 224],
             "filename": final_name,
             "num_classes": train_gen.num_classes,
@@ -524,7 +550,8 @@ def train_model(job_id, user_uuid, zip1_path, zip2_path, epochs, batch_size, mod
             "model_complexity": model_complexity,
             "mixed_precision": USE_MIXED_PRECISION,
             "label_smoothing": 0.05,
-            "model_version": 1,
+            "model_version": 2,
+            "model_type":model_type,
             "temperature": 1.0,
             "job_id": job_id,
             "user_model_name": model_name,
