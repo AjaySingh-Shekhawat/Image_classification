@@ -62,3 +62,35 @@ def validate_dataset(train_dir: str, batch_size: int) -> int:
         )
 
     return total_images
+
+def validate_yolo_dataset(train_dir:str):
+    
+    image_files = []
+    label_files = []
+    
+    for root, _ ,files in os.walk(train_dir):
+        for f in files:
+            if f.lower().endswith(".jpg",".jpeg",".png"):
+                image_files.append(os.path.join(root,f))
+            elif f.lower().endswith(".txt"):
+                label_files.append(os.path.join(root,f))
+                
+    if len(image_files) == 0:
+        raise ValueError("No images found in dataset. Please upload a dataset with images.")
+    if len(label_files) == 0:
+        raise ValueError(
+            "YOLO requires annotated dataset (.txt files labels missing ).\n"
+            "Please upload dataset with YOLO annotations."
+        )
+    
+    missing_labels = []
+    for img_path in image_files:
+        label_path = os.path.splitext(img_path)[0]+".txt"
+        if not os.path.exists(label_path):
+            missing_labels.append(img_path)
+    if missing_labels:
+        raise ValueError(
+            f"Missing label files for {len(missing_labels)} images.\n"
+            f"Example missing label: {missing_labels[0]}"
+        )
+    return len(image_files)
