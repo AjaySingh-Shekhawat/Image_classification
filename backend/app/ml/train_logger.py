@@ -25,7 +25,7 @@ def sanitize_for_json(obj):
         return _to_python_type(obj)
 
 
-def save_training_log(model_name, history):
+def save_training_log(model_name, history, model_type="cnn"):
     os.makedirs(TRAIN_LOG_DIR, exist_ok=True)
 
     log_path = os.path.join(
@@ -33,7 +33,18 @@ def save_training_log(model_name, history):
         model_name.replace(".h5", "_training_log.json")
     )
 
-    clean_history = sanitize_for_json(history.history)
+    log_data = {
+        "model_name": model_name,
+        "model_type": model_type,
+    }
+
+    # ✅ Only for CNN / MobileNet
+    if model_type != "yolo" and history is not None:
+        clean_history = sanitize_for_json(history.history)
+        log_data["history"] = clean_history
+    else:
+        # YOLO case
+        log_data["history"] = "YOLO training (no keras history available)"
 
     with open(log_path, "w") as f:
-        json.dump(clean_history, f, indent=2)
+        json.dump(log_data, f, indent=2)
